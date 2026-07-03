@@ -1,0 +1,445 @@
+PROJECT NAME
+============
+
+Celebrity Platform – Support, Donations & Engagement System  
+(Built with Laravel 12.x, TailwindCSS, Alpine.js)
+
+Author / Lead Architect
+----------------------
+Samchis  
+(Samchis Enterprises)
+
+Purpose
+-------
+A production-grade, real-world platform designed for public figures
+(celebrities, movements, foundations, humanitarian campaigns) to:
+
+- Receive public financial and non-financial support
+- Verify and audit all support through a central ledger
+- Transparently display verified public engagement
+- Maintain strict admin control and accountability
+- Scale without architectural rewrites
+
+This system is NOT a demo.  
+It is engineered as a **financially auditable**, **role-secured**, and
+**ledger-driven** production platform.
+
+
+============================================================
+HIGH-LEVEL SYSTEM ARCHITECTURE
+============================================================
+
+The platform is divided into THREE STRICTLY ISOLATED DOMAINS:
+
+1. ADMIN        – Control, verification, moderation, auditing
+2. SUPPORTER    – Authenticated supporter experience
+3. PUBLIC       – Unauthenticated transparency & support entry
+
+Isolation is enforced through:
+- Route groups
+- Controllers
+- Views
+- Middleware
+- Role-based permissions (Spatie Permission)
+
+CRITICAL RULE:
+--------------
+The `support_transactions` table is the **SINGLE SOURCE OF TRUTH**
+for all financial and support activity across the system.
+
+
+============================================================
+TECH STACK
+============================================================
+
+Backend
+-------
+- PHP 8.4+
+- Laravel 12.x (12.46+)
+- MySQL / MariaDB
+- Spatie Laravel Permission (role enforcement)
+
+Frontend
+--------
+- Blade Templates (server-rendered, admin-safe)
+- TailwindCSS (utility-first, production build)
+- Alpine.js (UI state, expand/collapse, sidebar, tabs)
+- Vite (asset pipeline)
+
+Email System
+------------
+- Internal EmailOutbox queue
+- EmailProducer (write-only)
+- EmailDispatcher (safe dispatch, never blocking requests)
+- EmailDispatchMiddleware (non-fatal, silent fail)
+
+Security
+--------
+- CSRF protection
+- Auth middleware
+- Role middleware
+- Server-side validation
+- Ledger-first verification
+- No client-side trust for financial actions
+
+Build & Tooling
+---------------
+- Node.js
+- npm
+- Vite
+- Self-hosted assets (no CDN dependency)
+
+Fonts
+-----
+- Figtree (self-hosted, production-safe)
+
+
+============================================================
+ROLE & ACCESS MODEL
+============================================================
+
+Roles (Spatie Permission)
+------------------------
+- admin
+- supporter
+
+Access Rules
+------------
+- Admin:
+  - Full access to /admin/*
+  - Verification authority
+  - Ledger control
+  - Campaign & payment management
+
+- Supporter:
+  - Access to /supporter/*
+  - Personal dashboard
+  - Personal ledger view
+  - No verification authority
+
+- Public:
+  - No authentication
+  - No write access to admin or supporter data
+  - Can submit support entries only
+
+Admin is the ONLY role allowed to:
+---------------------------------
+- Verify or reject ledger entries
+- Toggle public visibility
+- Pause / resume subscriptions
+- Manage campaigns and stories
+- Manage payment methods & details
+- Manage merch items and orders
+- Activate / deactivate users
+
+
+============================================================
+USER REGISTRATION & ACTIVATION FLOW (CRITICAL)
+============================================================
+
+Registration is **MANUALLY VERIFIED**.
+
+Flow:
+-----
+1. User registers via public form
+2. Account is created with:
+   - role: supporter
+   - is_active = false
+3. User is NOT logged in
+4. User is redirected to:
+   /registration/pending
+5. Admin manually activates user from Admin → Users
+6. Only then can the user log in
+
+There is:
+-----------
+- NO automatic login
+- NO email verification requirement
+- NO redirect loops
+- NO access before admin approval
+
+This ensures:
+-------------
+- Controlled platform growth
+- Reduced abuse
+- Verified supporter base
+
+
+============================================================
+CORE DOMAIN MODEL (LEDGER-FIRST)
+============================================================
+
+SUPPORT TRANSACTION (MASTER LEDGER)
+----------------------------------
+Table: support_transactions
+
+This is the canonical record for ALL support.
+
+Conceptual Fields:
+------------------
+- id
+- user_id (nullable for guests)
+- support_type (donation | gift | merch | subscription)
+- amount
+- currency
+- payment_method_id
+- payment_detail_id
+- status (pending | verified | rejected | paused | cancelled)
+- verified_by_admin_id
+- verified_at
+- created_at
+
+RULE:
+-----
+NO financial or support action is considered valid unless
+represented in `support_transactions`.
+
+
+============================================================
+CHILD DOMAIN MODELS
+============================================================
+
+Each child model MUST reference a SupportTransaction.
+
+1. Donation
+-----------
+- belongsTo SupportTransaction
+- belongsTo Campaign
+- Public visibility controlled by admin
+- Mirrors ledger status
+
+2. Gift
+-------
+- belongsTo SupportTransaction
+- belongsTo Campaign
+- Emotional / message-based support
+- Visibility (public/private) independent of ledger status
+
+3. Subscription
+---------------
+- belongsTo SupportTransaction
+- belongsTo Campaign
+- status: active | paused | cancelled
+- interval: monthly | yearly
+- Billing allowed ONLY after verification
+
+4. MerchOrder
+-------------
+- belongsTo SupportTransaction
+- belongsTo MerchItem
+- Stock-controlled
+- Admin-verified
+
+
+============================================================
+CAMPAIGN SYSTEM
+============================================================
+
+Campaigns are central to engagement.
+
+Features:
+---------
+- Create / edit campaigns
+- Story-based content
+- Media galleries
+- Impacts & updates
+- Activate / deactivate campaigns
+- Historical preservation
+
+Rules:
+------
+- Inactive campaigns remain auditable
+- Campaign deletion is admin-only
+- Campaigns link to all support types
+
+
+============================================================
+ADMIN DOMAIN
+============================================================
+
+Admin UI Principles
+-------------------
+- Blade-only views (no JSON UI)
+- Sidebar layout
+- Mobile-safe (collapsible sidebar)
+- Expandable cards (Alpine.js)
+- Confirmation for destructive actions
+- POST / PATCH / DELETE only
+
+Admin Capabilities
+------------------
+- Full user management (activate, deactivate, delete)
+- Campaign lifecycle management
+- Ledger verification & rejection
+- Gift moderation & visibility
+- Subscription control
+- Merch & order control
+- Bulk email dispatch
+- Email audit via EmailOutbox
+
+
+============================================================
+SUPPORTER DOMAIN
+============================================================
+
+Supporter Experience
+--------------------
+- Dashboard overview
+- Personal ledger (read-only)
+- View donations, gifts, merch, subscriptions
+- Campaign participation
+- Updates & announcements
+
+Restrictions:
+-------------
+- No verification authority
+- No admin actions
+- No cross-user access
+
+
+============================================================
+PUBLIC DOMAIN
+============================================================
+
+Purpose:
+--------
+Transparency and trust.
+
+Features:
+---------
+- Public donation submission
+- Public gift submission
+- Public subscription signup
+- Campaign pages
+- Read-only support feeds
+- Campaign-specific feeds
+- Gifts-only feeds
+
+Rules:
+------
+- No admin data exposed
+- No private gifts shown
+- Only VERIFIED ledger entries are displayed
+
+
+============================================================
+EMAIL SYSTEM (NON-BLOCKING)
+============================================================
+
+Design:
+-------
+- Emails are queued internally
+- Writing email data NEVER blocks requests
+- Dispatch failures NEVER break pages
+
+Email Types:
+------------
+- System notifications
+- Admin bulk emails
+- Verification / rejection notices
+- Subscription lifecycle messages
+
+All emails pass through EmailOutbox.
+
+
+============================================================
+SECURITY & DATA INTEGRITY
+============================================================
+
+- Ledger-first architecture
+- Admin-only verification
+- Immutable timestamps
+- No client-side trust
+- Explicit logic over magic
+- Defensive middleware usage
+
+
+============================================================
+FILE STRUCTURE (AUTHORITATIVE)
+============================================================
+
+app/
+- Http/Controllers
+  - Admin
+  - Public
+  - Supporter
+  - Auth
+- Models (ledger-linked)
+- Services (Email system)
+- Middleware (safe dispatch)
+- Providers
+
+resources/views/
+- admin
+- supporter
+- public
+- auth
+- layouts
+- components
+- emails
+
+routes/
+- web.php
+- auth.php
+
+
+============================================================
+BUILD & DEPLOYMENT
+============================================================
+
+Commands:
+---------
+- php artisan migrate
+- php artisan optimize:clear
+- npm install
+- npm run build
+
+Assets:
+-------
+- Vite-built assets
+- Self-hosted fonts
+- No CDN dependency
+
+
+============================================================
+DESIGN PHILOSOPHY
+============================================================
+
+- Auditability over convenience
+- Explicit control over automation
+- Real-world financial discipline
+- Clear separation of concerns
+- Scalability without rewrites
+
+This platform is engineered to SCALE
+without compromising integrity.
+
+
+============================================================
+CURRENT STATUS
+============================================================
+
+Completed:
+----------
+✔ Ledger architecture
+✔ Role & permission system
+✔ Manual user activation
+✔ Campaign system (full)
+✔ Admin verification flows
+✔ Public transparency feeds
+✔ Email pipeline
+✔ Layout & UI foundation
+
+Next Planned Steps:
+-------------------
+- Final admin module polish
+- Seed controlled test data
+- Full admin verification testing
+- Supporter dashboard enhancements
+- Public UI refinement
+- Optional notification triggers
+
+
+============================================================
+END OF DOCUMENT
+============================================================

@@ -1,0 +1,213 @@
+@extends('layouts.guest')
+
+@section('title', 'Support a Campaign')
+
+@php
+$theme = config('theme');
+$campaignId = request('campaign_id');
+$amountPrefill = request('amount');
+@endphp
+
+@section('content')
+
+<section class="relative overflow-hidden h-[45vh] md:h-[50vh] flex items-center">
+    <div class="absolute inset-0 bg-black/60"></div>
+    <div class="absolute inset-0 bg-gradient-to-b from-black/40 via-black/20 to-black/65"></div>
+
+    <div class="relative z-10 w-full">
+        <div class="{{ $theme['layout']['container'] }} text-center space-y-6">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-white">
+                Support a Campaign
+            </h1>
+            <div class="{{ $theme['decorators']['accent_line'] }} mx-auto"></div>
+        </div>
+    </div>
+</section>
+
+<section class="{{ $theme['layout']['section_padding'] }}">
+<div class="{{ $theme['layout']['container'] }} max-w-3xl space-y-16"
+     x-data="donationForm()"
+     x-init="loadOptions()">
+
+    <div class="{{ $theme['cards']['feature'] }} p-8 space-y-6">
+
+        <template x-if="errors.length">
+            <div class="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
+                <ul class="list-disc list-inside">
+                    <template x-for="e in errors"><li x-text="e"></li></template>
+                </ul>
+            </div>
+        </template>
+
+        <template x-if="submitted">
+            <div class="bg-green-50 border border-green-200 rounded-xl p-5 text-green-800 space-y-4">
+                <p class="font-medium">✅ Donation submitted successfully.</p>
+                <button @click="resetForm"
+                        class="{{ $theme['buttons']['secondary'] }} w-full">
+                    Make Another Donation
+                </button>
+            </div>
+        </template>
+
+        <div x-show="!submitted">
+<template x-if="selectedCampaign">
+    <div class="border rounded-2xl overflow-hidden mb-6">
+
+        <!-- Mini Hero -->
+        <template x-if="selectedCampaign.hero_image_url">
+            <img :src="selectedCampaign.hero_image_url"
+                 class="w-full h-40 object-cover">
+        </template>
+
+        <div class="p-5 space-y-3 bg-slate-50">
+            <p class="text-lg font-semibold" x-text="selectedCampaign.title"></p>
+
+            <p class="text-sm text-slate-600"
+               x-text="selectedCampaign.summary || 'You are supporting this campaign.'">
+            </p>
+
+            <template x-if="selectedCampaign.goal_amount">
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs text-slate-500">
+                        <span>Goal</span>
+                        <span x-text="selectedCampaign.currency + ' ' + selectedCampaign.goal_amount"></span>
+                    </div>
+                    <div class="w-full bg-slate-200 rounded-full h-2">
+                        <div class="bg-indigo-600 h-2 rounded-full"
+                             :style="`width:${selectedCampaign.progress || 0}%`"></div>
+                    </div>
+                </div>
+            </template>
+
+            <p class="text-xs text-slate-500 italic">
+                You are about to make a direct impact.
+            </p>
+        </div>
+
+    </div>
+</template>
+
+            <select x-model="form.campaign_id" @change="onCampaignChange"
+                    class="w-full rounded-lg border px-3 py-2">
+                <option value="">Select campaign</option>
+                <template x-for="c in campaigns">
+                    <option :value="c.id" x-text="c.title"></option>
+                </template>
+            </select>
+
+            <template x-if="selectedCampaign">
+                <div class="{{ $theme['backgrounds']['soft'] }} p-5 rounded-xl space-y-2 mt-4">
+                    <p class="{{ $theme['text']['heading_secondary'] }}" x-text="selectedCampaign.title"></p>
+                    <p class="{{ $theme['text']['body_secondary'] }}" x-text="selectedCampaign.summary"></p>
+                </div>
+            </template>
+
+            <input x-model="form.donor_name" placeholder="Your name"
+                   class="w-full rounded-lg border px-3 py-2 mt-4">
+
+            <input type="number" min="1" x-model.number="form.amount"
+                   placeholder="Amount"
+                   class="w-full rounded-lg border px-3 py-2 mt-4">
+
+            <input x-model="form.currency" readonly
+                   class="w-full rounded-lg border px-3 py-2 bg-slate-50 uppercase mt-4">
+
+            <select x-model="form.payment_method_id" @change="onMethodChange"
+                    class="w-full rounded-lg border px-3 py-2 mt-4">
+                <option value="">Payment method</option>
+                <template x-for="m in paymentMethods">
+                    <option :value="m.id" x-text="m.name"></option>
+                </template>
+            </select>
+
+            <template x-if="paymentDetails.length">
+                <select x-model="form.payment_detail_id"
+                        class="w-full rounded-lg border px-3 py-2 mt-4">
+                    <option value="">Select payment detail</option>
+                    <template x-for="d in paymentDetails">
+                        <option :value="d.id" x-text="d.label"></option>
+                    </template>
+                </select>
+            </template>
+
+            <input x-model="form.reference"
+                   placeholder="Transaction reference"
+                   class="w-full rounded-lg border px-3 py-2 mt-4">
+
+            <button @click="submit"
+                    :disabled="loading"
+                    class="w-full {{ $theme['buttons']['primary'] }} mt-6">
+                <span x-show="!loading">Submit Donation</span>
+                <span x-show="loading">Submitting…</span>
+            </button>
+
+        </div>
+    </div>
+</div>
+</section>
+
+<script>
+function donationForm() {
+return {
+campaigns: [], paymentMethods: [], paymentDetails: [],
+selectedCampaign: null, selectedDetail: null,
+errors: [], loading: false, submitted: false,
+
+form: {
+campaign_id: '{{ $campaignId }}',
+donor_name: '',
+amount: '{{ $amountPrefill }}',
+currency: '',
+payment_method_id: '',
+payment_detail_id: '',
+reference: '',
+},
+
+async loadOptions() {
+const r = await fetch('{{ route('api.donation.options') }}');
+const d = await r.json();
+this.campaigns = d.campaigns || [];
+this.paymentMethods = d.payment_methods || [];
+if (this.form.campaign_id) this.onCampaignChange();
+},
+
+onCampaignChange() {
+    this.selectedCampaign = this.campaigns.find(
+        c => c.id == this.form.campaign_id
+    );
+
+    if (!this.selectedCampaign) return;
+
+    this.form.currency = this.selectedCampaign.currency;
+
+    // UX polish: scroll campaign context into view
+    this.$nextTick(() => {
+        window.scrollTo({ top: 300, behavior: 'smooth' });
+    });
+},
+
+onMethodChange() {
+const m = this.paymentMethods.find(x => x.id == this.form.payment_method_id);
+this.paymentDetails = m ? m.details : [];
+},
+
+submit() {
+this.loading = true; this.errors = [];
+fetch('{{ route('api.donation.store') }}',{
+method:'POST',
+headers:{'Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},
+body:JSON.stringify(this.form)
+}).then(r=>r.json()).then(d=>{
+this.loading=false;
+if(!d.ok){this.errors=Object.values(d.errors||{}).flat();return;}
+this.submitted=true;
+});
+},
+
+resetForm() {
+location.reload();
+}
+}
+}
+</script>
+@endsection
